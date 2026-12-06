@@ -1,61 +1,66 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { API_URL } from "../api/config.ts";
+
+type Booking = {
+  id: number;
+  technician_id: number;
+  customer_id: number;
+  availability_id: number;
+  timeslot: string;
+  description: string;
+  status: string;
+  payment_status: string;
+  job_price: number;
+  booking_fee: number;
+  platform_fee: number;
+  total_amount: number;
+  created_at: string;
+  technician?: { id: number; name: string; email: string; phone: string };
+  customer?:   { id: number; name: string; email: string; phone: string };
+};
+
+const statusConfig: Record<string, { label: string; bg: string; text: string; dot: string }> = {
+  pending:     { label: "Pending",     bg: "bg-yellow-100", text: "text-yellow-700", dot: "bg-yellow-400" },
+  confirmed:   { label: "Confirmed",   bg: "bg-green-100",  text: "text-green-700",  dot: "bg-green-500"  },
+  completed:   { label: "Completed",   bg: "bg-blue-100",   text: "text-blue-700",   dot: "bg-blue-500"   },
+  cancelled:   { label: "Cancelled",   bg: "bg-red-100",    text: "text-red-700",    dot: "bg-red-400"    },
+  in_progress: { label: "In Progress", bg: "bg-purple-100", text: "text-purple-700", dot: "bg-purple-500" },
+  price_set:   { label: "Price Set",   bg: "bg-orange-100", text: "text-orange-700", dot: "bg-orange-400" },
+};
 
 interface HomePageProps {
   user?: string | null;
 }
 
-interface BookingNotification {
-  id: number;
-  technicianName: string;
-  service: string;
-  status: "pending" | "confirmed" | "completed" | "cancelled";
-  date: string;
-  time: string;
-}
-
-// Status badge colors + labels
-const statusConfig = {
-  pending:   { label: "Pending",   bg: "bg-yellow-100", text: "text-yellow-700", dot: "bg-yellow-400" },
-  confirmed: { label: "Confirmed", bg: "bg-green-100",  text: "text-green-700",  dot: "bg-green-500"  },
-  completed: { label: "Completed", bg: "bg-blue-100",   text: "text-blue-700",   dot: "bg-blue-500"   },
-  cancelled: { label: "Cancelled", bg: "bg-red-100",    text: "text-red-700",    dot: "bg-red-400"    },
-};
-
 export default function HomePage({ user }: HomePageProps) {
   const navigate = useNavigate();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [userName, setUserName] = useState<string>("");
+  const [menuOpen, setMenuOpen]   = useState(false);
+  const [bookings, setBookings]   = useState<Booking[]>([]);
+  const [loading, setLoading]     = useState(true);
 
-  // Mock bookings — replace with a real API call later
-  const [bookings] = useState<BookingNotification[]>([
-    {
-      id: 1,
-      technicianName: "Ardit Hoxha",
-      service: "Electrical Repair",
-      status: "confirmed",
-      date: "2026-12-02",
-      time: "10:00",
-    },
-    {
-      id: 2,
-      technicianName: "Blerim Koci",
-      service: "Plumbing",
-      status: "pending",
-      date: "2026-12-05",
-      time: "14:30",
-    },
-  ]);
+  const storedUser  = JSON.parse(localStorage.getItem("user") || "{}");
+  const token       = localStorage.getItem("token");
+  const isLoggedIn  = !!token;
+  const isTech      = storedUser.role === "technician";
+  const displayName = storedUser.name?.split(" ")[0] || storedUser.email || "there";
 
+  // ── fetch real bookings ──────────────────────────────────────────
   useEffect(() => {
-    const userData = localStorage.getItem("user");
-    if (userData) {
-      try {
-        const parsed = JSON.parse(userData);
-        setUserName(parsed.name || parsed.email || "");
-      } catch {}
-    }
-  }, []);
+    if (!token) { setLoading(false); return; }
+    fetch(`${API_URL}/my-bookings`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then((data: Booking[]) => {
+        const sorted = [...data].sort(
+          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+        setBookings(sorted);
+      })
+      .catch(() => {/* silently show empty state */})
+      .finally(() => setLoading(false));
+  }, [token]);
 
   const handleLogout = () => {
     localStorage.removeItem("token");
@@ -64,8 +69,32 @@ export default function HomePage({ user }: HomePageProps) {
     window.location.reload();
   };
 
-  const isLoggedIn = !!(user || localStorage.getItem("user"));
-  const displayName = userName ? userName.split(" ")[0] : "there";
+  // keep status in sync after update
+  const updateStatus = async (id: number, status: string) => {
+    try {
+      const res = await fetch(`${API_URL}/bookings/${id}/status`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status }),
+      });
+      if (!res.ok) throw new Error();
+      if (status === "cancelled") {
+        setBookings(prev => prev.filter(b => b.id !== id));
+      } else {
+        const data = await res.json();
+        setBookings(prev => prev.map(b => b.id === id ? data.booking : b));
+      }
+    } catch {
+      alert("Failed to update booking ❌");
+    }
+  };
+
+  // active bookings shown on dashboard (not completed / cancelled)
+  const activeBookings = bookings.filter(b => !["completed", "cancelled"].includes(b.status));
+  const pastBookings   = bookings.filter(b =>  ["completed", "cancelled"].includes(b.status));
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
@@ -73,8 +102,6 @@ export default function HomePage({ user }: HomePageProps) {
       {/* ── NAVBAR ── */}
       <nav className="sticky top-0 z-50 bg-white border-b border-gray-100">
         <div className="flex items-center justify-between px-4 py-3 sm:px-6">
-
-          {/* Logo */}
           <span
             className="text-xl font-bold text-blue-600 cursor-pointer tracking-tight"
             onClick={() => navigate("/")}
@@ -82,37 +109,25 @@ export default function HomePage({ user }: HomePageProps) {
             OneFixAL
           </span>
 
-          {/* Desktop nav */}
+          {/* Desktop */}
           <div className="hidden md:flex items-center gap-3">
-            <Link
-              to="/techprofiles"
-              className="text-gray-600 hover:text-blue-600 text-sm font-medium px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors"
-            >
+            <Link to="/techprofiles" className="text-sm font-medium text-gray-600 hover:text-blue-600 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors">
               Book a Tech
             </Link>
-            <Link
-              to="/myProfile"
-              className="text-gray-600 hover:text-blue-600 text-sm font-medium px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors"
-            >
+            <Link to="/myProfile" className="text-sm font-medium text-gray-600 hover:text-blue-600 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors">
               My Profile
             </Link>
             {isLoggedIn && (
-              <button
-                onClick={handleLogout}
-                className="text-red-500 text-sm font-medium px-3 py-2 rounded-lg hover:bg-red-50 transition-colors"
-              >
+              <button onClick={handleLogout} className="text-sm font-medium text-red-500 px-3 py-2 rounded-lg hover:bg-red-50 transition-colors">
                 Log out
               </button>
             )}
           </div>
 
-          {/* Mobile: logout + burger */}
+          {/* Mobile */}
           <div className="flex items-center gap-2 md:hidden">
             {isLoggedIn && (
-              <button
-                onClick={handleLogout}
-                className="text-red-500 text-sm font-medium px-2 py-1"
-              >
+              <button onClick={handleLogout} className="text-red-500 text-sm font-medium px-2 py-1">
                 Log out
               </button>
             )}
@@ -134,21 +149,12 @@ export default function HomePage({ user }: HomePageProps) {
           </div>
         </div>
 
-        {/* Mobile dropdown */}
         {menuOpen && (
           <div className="md:hidden border-t border-gray-100 bg-white px-4 py-3 flex flex-col gap-2">
-            <Link
-              to="/techprofiles"
-              onClick={() => setMenuOpen(false)}
-              className="block w-full px-3 py-3 rounded-lg text-gray-700 hover:bg-gray-50 text-sm font-medium"
-            >
+            <Link to="/techprofiles" onClick={() => setMenuOpen(false)} className="block w-full px-3 py-3 rounded-lg text-gray-700 hover:bg-gray-50 text-sm font-medium">
               Book a Tech
             </Link>
-            <Link
-              to="/myProfile"
-              onClick={() => setMenuOpen(false)}
-              className="block w-full px-3 py-3 rounded-lg text-gray-700 hover:bg-gray-50 text-sm font-medium"
-            >
+            <Link to="/myProfile" onClick={() => setMenuOpen(false)} className="block w-full px-3 py-3 rounded-lg text-gray-700 hover:bg-gray-50 text-sm font-medium">
               My Profile
             </Link>
           </div>
@@ -156,7 +162,7 @@ export default function HomePage({ user }: HomePageProps) {
       </nav>
 
       {/* ── MAIN ── */}
-      <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-8 sm:py-10 flex flex-col gap-6">
+      <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-8 flex flex-col gap-6">
 
         {/* Welcome */}
         <div>
@@ -164,7 +170,7 @@ export default function HomePage({ user }: HomePageProps) {
             Hey, {displayName} 👋
           </h1>
           <p className="text-gray-500 text-sm mt-1">
-            Here's what's happening with your bookings.
+            {isTech ? "Here are the jobs booked with you." : "Here are your active bookings."}
           </p>
         </div>
 
@@ -190,66 +196,126 @@ export default function HomePage({ user }: HomePageProps) {
           </Link>
         </div>
 
-        {/* ── BOOKINGS / NOTIFICATIONS ── */}
+        {/* ── ACTIVE BOOKINGS ── */}
         <div>
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-base font-bold text-gray-800">My Bookings</h2>
-            <span className="text-xs text-gray-400">{bookings.length} active</span>
+            <h2 className="text-base font-bold text-gray-800">Active Bookings</h2>
+            <Link to="/my-bookings" className="text-xs text-blue-600 hover:underline font-medium">
+              View all →
+            </Link>
           </div>
 
-          {bookings.length === 0 ? (
+          {loading ? (
+            <p className="text-gray-400 text-sm text-center py-8 animate-pulse">Loading bookings...</p>
+          ) : activeBookings.length === 0 ? (
             <div className="bg-white border border-gray-100 rounded-xl px-5 py-10 text-center">
-              <p className="text-gray-400 text-sm">No bookings yet.</p>
-              <Link
-                to="/techprofiles"
-                className="mt-3 inline-block text-blue-600 text-sm font-medium hover:underline"
-              >
+              <p className="text-gray-400 text-sm">No active bookings.</p>
+              <Link to="/techprofiles" className="mt-3 inline-block text-blue-600 text-sm font-medium hover:underline">
                 Find a technician →
               </Link>
             </div>
           ) : (
             <div className="flex flex-col gap-3">
-              {bookings.map((b) => {
-                const cfg = statusConfig[b.status];
+              {activeBookings.map((b) => {
+                const cfg = statusConfig[b.status] ?? statusConfig["pending"];
+                const person = isTech ? b.customer : b.technician;
+                const personLabel = isTech ? "Client" : "Technician";
+
                 return (
-                  <div
-                    key={b.id}
-                    className="bg-white border border-gray-100 rounded-xl px-4 py-4 flex flex-col gap-3 shadow-sm"
-                  >
-                    {/* Top row */}
+                  <div key={b.id} className="bg-white border border-gray-100 rounded-xl p-4 shadow-sm flex flex-col gap-3">
+
+                    {/* Top: person + status badge */}
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-semibold text-gray-800 text-sm">{b.technicianName}</p>
-                        <p className="text-gray-500 text-xs mt-0.5">{b.service}</p>
+                        <p className="font-semibold text-gray-800 text-sm">
+                          {person?.name ?? `${personLabel} #${b.technician_id}`}
+                        </p>
+                        {person?.phone && (
+                          <p className="text-gray-400 text-xs mt-0.5">📞 {person.phone}</p>
+                        )}
                       </div>
-                      {/* Status badge */}
                       <span className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 ${cfg.bg} ${cfg.text}`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
                         {cfg.label}
                       </span>
                     </div>
 
-                    {/* Date / time */}
-                    <div className="flex items-center gap-4 text-xs text-gray-500">
-                      <span className="flex items-center gap-1">
-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                        </svg>
-                        {new Date(b.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        {b.time}
-                      </span>
-                    </div>
+                    {/* Description */}
+                    {b.description && (
+                      <p className="text-gray-500 text-xs leading-relaxed bg-gray-50 rounded-lg px-3 py-2">
+                        {b.description}
+                      </p>
+                    )}
+
+                    {/* Fee row (only if price is set) */}
+                    {b.job_price > 0 && (
+                      <div className="grid grid-cols-2 gap-2 text-xs text-gray-600 bg-gray-50 rounded-lg px-3 py-2">
+                        <span>Job price</span>
+                        <span className="text-right font-medium">{b.job_price.toLocaleString()} LEK</span>
+                        <span>Deposit (10%)</span>
+                        <span className="text-right font-medium text-blue-600">{b.booking_fee.toLocaleString()} LEK</span>
+                        <span className="font-semibold text-gray-800">Total</span>
+                        <span className="text-right font-semibold text-gray-800">{b.total_amount.toLocaleString()} LEK</span>
+                      </div>
+                    )}
+
+                    {/* Date */}
+                    <p className="text-xs text-gray-400">
+                      📅 Booked {new Date(b.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                    </p>
+
+                    {/* Price-set alert for client */}
+                    {b.status === "price_set" && !isTech && (
+                      <div className="bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2 text-xs text-yellow-800 font-medium">
+                        ⚠️ Technician set a price — go to{" "}
+                        <Link to="/my-bookings" className="underline font-semibold">My Bookings</Link>{" "}
+                        to accept or decline.
+                      </div>
+                    )}
+
+                    {/* Quick action for technician */}
+                    {isTech && b.status === "confirmed" && (
+                      <button
+                        onClick={() => updateStatus(b.id, "in_progress")}
+                        className="w-full bg-purple-500 text-white py-2 rounded-lg text-xs font-semibold hover:bg-purple-600 transition-colors"
+                      >
+                        🔧 Mark In Progress
+                      </button>
+                    )}
+                    {isTech && b.status === "in_progress" && (
+                      <button
+                        onClick={() => updateStatus(b.id, "completed")}
+                        className="w-full bg-blue-500 text-white py-2 rounded-lg text-xs font-semibold hover:bg-blue-600 transition-colors"
+                      >
+                        🏁 Mark Completed
+                      </button>
+                    )}
+
+                    {/* Cancel */}
+                    {["pending", "price_set"].includes(b.status) && (
+                      <button
+                        onClick={() => updateStatus(b.id, "cancelled")}
+                        className="w-full border border-red-200 text-red-500 py-2 rounded-lg text-xs font-semibold hover:bg-red-50 transition-colors"
+                      >
+                        Cancel booking
+                      </button>
+                    )}
                   </div>
                 );
               })}
             </div>
           )}
         </div>
+
+        {/* Past bookings count */}
+        {!loading && pastBookings.length > 0 && (
+          <div className="text-center">
+            <Link to="/my-bookings" className="text-sm text-gray-400 hover:text-blue-600 transition-colors">
+              {pastBookings.length} completed / cancelled booking{pastBookings.length > 1 ? "s" : ""} — view all →
+            </Link>
+          </div>
+        )}
+
       </main>
 
       {/* ── FOOTER ── */}
