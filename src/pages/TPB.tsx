@@ -34,11 +34,10 @@ export default function TechnicianProfile() {
 
   const isLoggedIn = !!localStorage.getItem("user");
 
-  // Only clients can book. Technicians can view this page but not book.
+  // Clients AND technicians can book. The only thing you can't do is book yourself.
   const currentUser = JSON.parse(localStorage.getItem("user") || "{}");
-  const isTech = currentUser?.role === "technician";
-  const isClient = currentUser?.role === "client";
-  const isOwnProfile = isTech && String(currentUser?.id) === String(id);
+  const hasRole = currentUser?.role === "client" || currentUser?.role === "technician";
+  const isOwnProfile = String(currentUser?.id) === String(id);
 
   const handleLogout = () => {
     localStorage.removeItem("token");
@@ -84,9 +83,9 @@ export default function TechnicianProfile() {
 
     if (!token || !user?.id) { navigate("/login"); return; }
 
-    // ✅ Guard: technicians cannot book
-    if (user.role !== "client") {
-      setError("Only client accounts can book a technician.");
+    // Guard: you can't book yourself
+    if (String(user.id) === String(id)) {
+      setError("You can't book yourself.");
       return;
     }
 
@@ -138,10 +137,7 @@ export default function TechnicianProfile() {
             OneFixAL
           </h1>
           <div className="hidden md:flex items-center space-x-4">
-            {/* Technicians don't book, so hide this link for them */}
-            {!isTech && (
-              <Link to="/techprofiles" className="text-gray-700 hover:text-blue-600">Book a Tech</Link>
-            )}
+            <Link to="/techprofiles" className="text-gray-700 hover:text-blue-600">Book a Tech</Link>
             <Link to="/myProfile" className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">Profile</Link>
             {isLoggedIn ? (
               <button onClick={handleLogout} className="text-red-500 font-medium hover:bg-red-50 px-3 py-2 rounded-md transition">
@@ -159,9 +155,7 @@ export default function TechnicianProfile() {
         </div>
         {menuOpen && (
           <div className="md:hidden mt-4 flex flex-col space-y-3 border-t pt-4">
-            {!isTech && (
-              <Link to="/techprofiles" className="text-gray-700 hover:text-blue-600 py-1" onClick={() => setMenuOpen(false)}>Book a Tech</Link>
-            )}
+            <Link to="/techprofiles" className="text-gray-700 hover:text-blue-600 py-1" onClick={() => setMenuOpen(false)}>Book a Tech</Link>
             <Link to="/myProfile" className="bg-blue-600 text-white px-4 py-2 rounded-lg text-center" onClick={() => setMenuOpen(false)}>Profile</Link>
             {isLoggedIn ? (
               <button onClick={() => { setMenuOpen(false); handleLogout(); }} className="text-red-500 text-left px-3 py-2">Logout 🚪</button>
@@ -186,16 +180,15 @@ export default function TechnicianProfile() {
               <p className="text-sm text-gray-400">{technician.phone}</p>
             </div>
 
-            {/* ✅ Technician viewing: no booking form */}
-            {isTech ? (
+            {/* Own profile: can't book yourself */}
+            {isOwnProfile ? (
               <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-6 space-y-3">
                 <h3 className="text-lg font-semibold text-gray-800">
-                  {isOwnProfile ? "This is how clients see your profile" : "Booking is for clients only"}
+                  This is how clients see your profile
                 </h3>
                 <p className="text-sm text-gray-500">
-                  {isOwnProfile
-                    ? "Clients can book you from this page using your available time slots."
-                    : "You're signed in as a technician, so you can't book other technicians. Use a client account to make a booking."}
+                  You can't book yourself. Clients and other technicians can book
+                  you from this page using your available time slots.
                 </p>
                 <div className="flex flex-col sm:flex-row gap-2 pt-1">
                   <Link
@@ -204,18 +197,16 @@ export default function TechnicianProfile() {
                   >
                     Back to my profile
                   </Link>
-                  {isOwnProfile && (
-                    <Link
-                      to="/availability"
-                      className="w-full sm:w-auto text-center border border-gray-200 text-gray-700 px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-gray-50 transition"
-                    >
-                      Manage availability
-                    </Link>
-                  )}
+                  <Link
+                    to="/availability"
+                    className="w-full sm:w-auto text-center border border-gray-200 text-gray-700 px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-gray-50 transition"
+                  >
+                    Manage availability
+                  </Link>
                 </div>
               </div>
             ) : (
-              /* Booking form (clients only) */
+              /* Booking form */
               <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-6 space-y-5">
                 <h3 className="text-lg font-semibold text-gray-800">Book this Technician</h3>
 
@@ -231,10 +222,10 @@ export default function TechnicianProfile() {
                   </div>
                 )}
 
-                {/* No role yet */}
-                {!isClient && (
+                {/* No role chosen yet */}
+                {!hasRole && (
                   <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm rounded-lg px-4 py-3">
-                    Choose the Client role in{" "}
+                    Choose a role in{" "}
                     <Link to="/myProfile" className="underline font-medium">your profile</Link>{" "}
                     before booking.
                   </div>
@@ -291,7 +282,7 @@ export default function TechnicianProfile() {
                 {/* Book button */}
                 <button
                   onClick={createBooking}
-                  disabled={booking || !selectedSlot || !isClient}
+                  disabled={booking || !selectedSlot || !hasRole}
                   className="w-full bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition"
                 >
                   {booking ? "Sending booking..." : "Confirm Booking"}
