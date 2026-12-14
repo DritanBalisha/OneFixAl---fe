@@ -9,15 +9,26 @@ export default function MyProfile() {
   const [saving, setSaving] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
+  // ── delete account state ──
+  const [showDelete, setShowDelete] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
   const navigate = useNavigate();
 
   const isLoggedIn = Boolean(
     profile || localStorage.getItem("user")
   );
 
-  const handleLogout = () => {
+  const clearSession = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
+    localStorage.removeItem("role");
+  };
+
+  const handleLogout = () => {
+    clearSession();
     navigate("/");
     window.location.reload();
   };
@@ -92,6 +103,57 @@ export default function MyProfile() {
       alert("Failed to update role ❌");
     } finally {
       setSaving(false);
+    }
+  };
+
+  // ── DELETE ACCOUNT ──────────────────────────────────────────────
+  const closeDeleteModal = () => {
+    if (deleting) return;
+    setShowDelete(false);
+    setDeletePassword("");
+    setDeleteError("");
+  };
+
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDeleteError("");
+
+    const token = localStorage.getItem("token");
+    if (!token) {
+      navigate("/login");
+      return;
+    }
+
+    if (!deletePassword) {
+      setDeleteError("Enter your password to confirm");
+      return;
+    }
+
+    try {
+      setDeleting(true);
+
+      const res = await fetch(`${API_URL}/auth/delete-account`, {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ password: deletePassword }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok) {
+        clearSession();
+        navigate("/");
+        window.location.reload();
+      } else {
+        setDeleteError(data.error || "Could not delete account");
+      }
+    } catch (err) {
+      setDeleteError("Could not connect to server — please try again");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -237,7 +299,7 @@ export default function MyProfile() {
             No profile found
           </p>
         ) : (
-          <div className="w-full max-w-md p-6 border rounded-lg shadow bg-white">
+          <div className="w-full max-w-md p-6 border rounded-lg shadow bg-white h-fit">
 
             <h2 className="text-2xl font-semibold mb-4">
               My Profile
@@ -420,10 +482,89 @@ export default function MyProfile() {
               </div>
             )}
 
+            {/* DANGER ZONE — DELETE ACCOUNT */}
+            <div className="mt-8 pt-6 border-t border-gray-200">
+              <h3 className="text-sm font-semibold text-red-600 mb-1">
+                Danger zone
+              </h3>
+              <p className="text-xs text-gray-500 mb-3">
+                Permanently delete your account and data. Active bookings will
+                be cancelled. This cannot be undone.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowDelete(true)}
+                className="w-full border border-red-300 text-red-600 px-4 py-2 rounded hover:bg-red-50 transition text-sm font-medium"
+              >
+                🗑️ Delete my account
+              </button>
+            </div>
+
           </div>
         )}
 
       </main>
+
+      {/* DELETE ACCOUNT MODAL */}
+      {showDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4"
+          onClick={closeDeleteModal}
+        >
+          <div
+            className="bg-white rounded-xl shadow-xl w-full max-w-sm p-6"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-title"
+          >
+            <h3 id="delete-title" className="text-lg font-semibold text-gray-900 mb-1">
+              Delete your account?
+            </h3>
+            <p className="text-sm text-gray-500 mb-4">
+              This permanently removes your account
+              {profile?.role === "technician" ? ", technician profile" : ""} and
+              cancels any active bookings. Enter your password to confirm.
+            </p>
+
+            {deleteError && (
+              <div className="mb-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-3 py-2">
+                {deleteError}
+              </div>
+            )}
+
+            <form onSubmit={handleDeleteAccount} className="space-y-3">
+              <input
+                type="password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                placeholder="Your password"
+                autoComplete="current-password"
+                autoFocus
+                className="w-full border border-gray-200 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-400 focus:border-transparent"
+              />
+
+              <div className="flex flex-col-reverse sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={closeDeleteModal}
+                  disabled={deleting}
+                  className="w-full sm:w-1/2 border border-gray-200 text-gray-700 py-2.5 rounded-lg text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={deleting || !deletePassword}
+                  className="w-full sm:w-1/2 bg-red-600 text-white py-2.5 rounded-lg text-sm font-semibold hover:bg-red-700 disabled:opacity-50"
+                >
+                  {deleting ? "Deleting…" : "Delete account"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* FOOTER */}
       <footer className="bg-white shadow-inner py-6 text-center text-gray-500 text-sm">
