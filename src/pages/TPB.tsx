@@ -34,11 +34,6 @@ export default function TechnicianProfile() {
 
   const isLoggedIn = !!localStorage.getItem("user");
 
-  // Clients AND technicians can book. The only thing you can't do is book yourself.
-  const currentUser = JSON.parse(localStorage.getItem("user") || "{}");
-  const hasRole = currentUser?.role === "client" || currentUser?.role === "technician";
-  const isOwnProfile = String(currentUser?.id) === String(id);
-
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
@@ -82,13 +77,6 @@ export default function TechnicianProfile() {
     const user = JSON.parse(localStorage.getItem("user") || "{}");
 
     if (!token || !user?.id) { navigate("/login"); return; }
-
-    // Guard: you can't book yourself
-    if (String(user.id) === String(id)) {
-      setError("You can't book yourself.");
-      return;
-    }
-
     if (!description.trim()) { setError("Please describe your problem."); return; }
     if (!selectedSlot) { setError("Please select an available time slot."); return; }
 
@@ -180,115 +168,80 @@ export default function TechnicianProfile() {
               <p className="text-sm text-gray-400">{technician.phone}</p>
             </div>
 
-            {/* Own profile: can't book yourself */}
-            {isOwnProfile ? (
-              <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-6 space-y-3">
-                <h3 className="text-lg font-semibold text-gray-800">
-                  This is how clients see your profile
-                </h3>
-                <p className="text-sm text-gray-500">
-                  You can't book yourself. Clients and other technicians can book
-                  you from this page using your available time slots.
-                </p>
-                <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                  <Link
-                    to="/myProfile"
-                    className="w-full sm:w-auto text-center bg-blue-600 text-white px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-700 transition"
-                  >
-                    Back to my profile
-                  </Link>
-                  <Link
-                    to="/availability"
-                    className="w-full sm:w-auto text-center border border-gray-200 text-gray-700 px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-gray-50 transition"
-                  >
-                    Manage availability
-                  </Link>
+            {/* Booking form */}
+            <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-6 space-y-5">
+              <h3 className="text-lg font-semibold text-gray-800">Book this Technician</h3>
+
+              {/* Feedback */}
+              {error && (
+                <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
+                  {error}
                 </div>
+              )}
+              {success && (
+                <div className="bg-green-50 border border-green-200 text-green-700 text-sm rounded-lg px-4 py-3">
+                  {success}
+                </div>
+              )}
+
+              {/* Description */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Describe your problem
+                </label>
+                <textarea
+                  rows={3}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none"
+                  placeholder="e.g. My sink is blocked and leaking water."
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
               </div>
-            ) : (
-              /* Booking form */
-              <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-6 space-y-5">
-                <h3 className="text-lg font-semibold text-gray-800">Book this Technician</h3>
 
-                {/* Feedback */}
-                {error && (
-                  <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
-                    {error}
+             
+              {/* Time slots */}
+              <div>
+                <h4 className="text-sm font-medium text-gray-700 mb-2">Select a Time Slot</h4>
+                {availableSlots.length > 0 ? (
+                  <div className="space-y-2">
+                    {availableSlots.map((slot) => (
+                      <div
+                        key={slot.id}
+                        onClick={() => setSelectedSlot(slot.id)}
+                        className={`flex justify-between items-center px-4 py-3 rounded-lg border cursor-pointer transition
+                          ${selectedSlot === slot.id
+                            ? "border-blue-500 bg-blue-50"
+                            : "border-gray-200 bg-white hover:border-blue-300"
+                          }`}
+                      >
+                        <span className="text-blue-700 font-medium text-sm w-24">
+                          {DAY_NAMES[slot.dayOfWeek]}
+                        </span>
+                        <span className="text-gray-500 text-sm">
+                          {slot.startTime} — {slot.endTime}
+                        </span>
+                        {selectedSlot === slot.id && (
+                          <span className="text-blue-600 text-sm font-semibold">✓ Selected</span>
+                        )}
+                      </div>
+                    ))}
                   </div>
+                ) : (
+                  <p className="text-gray-400 text-sm text-center py-4">
+                    No available slots at the moment.
+                  </p>
                 )}
-                {success && (
-                  <div className="bg-green-50 border border-green-200 text-green-700 text-sm rounded-lg px-4 py-3">
-                    {success}
-                  </div>
-                )}
-
-                {/* No role chosen yet */}
-                {!hasRole && (
-                  <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm rounded-lg px-4 py-3">
-                    Choose a role in{" "}
-                    <Link to="/myProfile" className="underline font-medium">your profile</Link>{" "}
-                    before booking.
-                  </div>
-                )}
-
-                {/* Description */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Describe your problem
-                  </label>
-                  <textarea
-                    rows={3}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none"
-                    placeholder="e.g. My sink is blocked and leaking water."
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                  />
-                </div>
-
-                {/* Time slots */}
-                <div>
-                  <h4 className="text-sm font-medium text-gray-700 mb-2">Select a Time Slot</h4>
-                  {availableSlots.length > 0 ? (
-                    <div className="space-y-2">
-                      {availableSlots.map((slot) => (
-                        <div
-                          key={slot.id}
-                          onClick={() => setSelectedSlot(slot.id)}
-                          className={`flex flex-wrap justify-between items-center gap-x-3 gap-y-1 px-4 py-3 rounded-lg border cursor-pointer transition
-                            ${selectedSlot === slot.id
-                              ? "border-blue-500 bg-blue-50"
-                              : "border-gray-200 bg-white hover:border-blue-300"
-                            }`}
-                        >
-                          <span className="text-blue-700 font-medium text-sm w-24">
-                            {DAY_NAMES[slot.dayOfWeek]}
-                          </span>
-                          <span className="text-gray-500 text-sm">
-                            {slot.startTime} — {slot.endTime}
-                          </span>
-                          {selectedSlot === slot.id && (
-                            <span className="text-blue-600 text-sm font-semibold">✓ Selected</span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-gray-400 text-sm text-center py-4">
-                      No available slots at the moment.
-                    </p>
-                  )}
-                </div>
-
-                {/* Book button */}
-                <button
-                  onClick={createBooking}
-                  disabled={booking || !selectedSlot || !hasRole}
-                  className="w-full bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition"
-                >
-                  {booking ? "Sending booking..." : "Confirm Booking"}
-                </button>
               </div>
-            )}
+
+              {/* Book button */}
+              <button
+                onClick={createBooking}
+                disabled={booking || !selectedSlot}
+                className="w-full bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition"
+              >
+                {booking ? "Sending booking..." : "Confirm Booking"}
+              </button>
+            </div>
           </div>
         )}
       </main>
