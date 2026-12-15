@@ -8,6 +8,9 @@ type Booking = {
   customer_id: number;
   availability_id: number;
   timeslot: string;
+  booking_date?: string;
+  start_time?: string;
+  end_time?: string;
   description: string;
   status: string;
   payment_status: string;
@@ -42,7 +45,7 @@ export default function HomePage({ user }: HomePageProps) {
   const storedUser  = JSON.parse(localStorage.getItem("user") || "{}");
   const token       = localStorage.getItem("token");
   const isLoggedIn  = !!token;
-  const isTech      = storedUser.role === "technician";
+  const myId        = Number(storedUser.id);
   const displayName = storedUser.name?.split(" ")[0] || storedUser.email || "there";
 
   // ── fetch real bookings ──────────────────────────────────────────
@@ -170,7 +173,7 @@ export default function HomePage({ user }: HomePageProps) {
             Hey, {displayName} 👋
           </h1>
           <p className="text-gray-500 text-sm mt-1">
-            {isTech ? "Here are the jobs booked with you." : "Here are your active bookings."}
+            Here are your active bookings and jobs.
           </p>
         </div>
 
@@ -218,8 +221,10 @@ export default function HomePage({ user }: HomePageProps) {
             <div className="flex flex-col gap-3">
               {activeBookings.map((b) => {
                 const cfg = statusConfig[b.status] ?? statusConfig["pending"];
-                const person = isTech ? b.customer : b.technician;
-                const personLabel = isTech ? "Client" : "Technician";
+                // side is decided per booking, not by account role
+                const iAmTech = Number(b.technician_id) === myId;
+                const person = iAmTech ? b.customer : b.technician;
+                const personLabel = iAmTech ? "Client" : "Technician";
 
                 return (
                   <div key={b.id} className="bg-white border border-gray-100 rounded-xl p-4 shadow-sm flex flex-col gap-3">
@@ -259,13 +264,18 @@ export default function HomePage({ user }: HomePageProps) {
                       </div>
                     )}
 
-                    {/* Date */}
+                    {b.booking_date && (
+                  <p className="text-sm font-semibold text-gray-800 mb-3">
+                    🗓️ {new Date(b.booking_date + "T00:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} · {b.start_time}{b.end_time ? `–${b.end_time}` : ""}
+                  </p>
+                )}
+                {/* Date */}
                     <p className="text-xs text-gray-400">
                       📅 Booked {new Date(b.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                     </p>
 
                     {/* Price-set alert for client */}
-                    {b.status === "price_set" && !isTech && (
+                    {b.status === "price_set" && !iAmTech && (
                       <div className="bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2 text-xs text-yellow-800 font-medium">
                         ⚠️ Technician set a price — go to{" "}
                         <Link to="/my-bookings" className="underline font-semibold">My Bookings</Link>{" "}
@@ -274,7 +284,7 @@ export default function HomePage({ user }: HomePageProps) {
                     )}
 
                     {/* Quick action for technician */}
-                    {isTech && b.status === "confirmed" && (
+                    {iAmTech && b.status === "confirmed" && (
                       <button
                         onClick={() => updateStatus(b.id, "in_progress")}
                         className="w-full bg-purple-500 text-white py-2 rounded-lg text-xs font-semibold hover:bg-purple-600 transition-colors"
@@ -282,7 +292,7 @@ export default function HomePage({ user }: HomePageProps) {
                         🔧 Mark In Progress
                       </button>
                     )}
-                    {isTech && b.status === "in_progress" && (
+                    {iAmTech && b.status === "in_progress" && (
                       <button
                         onClick={() => updateStatus(b.id, "completed")}
                         className="w-full bg-blue-500 text-white py-2 rounded-lg text-xs font-semibold hover:bg-blue-600 transition-colors"
