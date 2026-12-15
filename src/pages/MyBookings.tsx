@@ -8,6 +8,9 @@ type Booking = {
   customer_id: number;
   availability_id: number;
   timeslot: string;
+  booking_date?: string;
+  start_time?: string;
+  end_time?: string;
   description: string;
   status: string;
   payment_status: string;
@@ -29,7 +32,10 @@ export default function MyBookings() {
   const user       = JSON.parse(localStorage.getItem("user") || "{}");
   const token      = localStorage.getItem("token");
   const isLoggedIn = !!token;
-  const isTech     = user.role === "technician";
+  const myId       = Number(user.id);
+  // A person can be the customer on one booking and the technician on another,
+  // so the side is decided per booking, not from the account role.
+  const amTech     = (b: Booking) => Number(b.technician_id) === myId;
 
   const handleLogout = () => {
     localStorage.removeItem("token");
@@ -155,7 +161,7 @@ export default function MyBookings() {
       <main className="flex-1 px-4 py-10 max-w-4xl mx-auto w-full">
         <h2 className="text-2xl font-semibold text-gray-800 mb-1">My Bookings</h2>
         <p className="text-sm text-gray-500 mb-6">
-          {isTech ? "Jobs clients have booked with you." : "Your appointments with technicians."}
+          Appointments you booked and jobs booked with you.
         </p>
 
         {loading ? (
@@ -190,6 +196,11 @@ export default function MyBookings() {
                   )}
                 </div>
 
+                {b.booking_date && (
+                  <p className="text-sm font-semibold text-gray-800 mb-3">
+                    🗓️ {new Date(b.booking_date + "T00:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} · {b.start_time}{b.end_time ? `–${b.end_time}` : ""}
+                  </p>
+                )}
                 {/* Date */}
                 {b.created_at && (
                   <p className="text-xs text-gray-400 mb-3">
@@ -201,13 +212,13 @@ export default function MyBookings() {
 
                 {/* Person info */}
                 <div className="text-sm text-gray-700 mb-3 space-y-0.5">
-                  {!isTech && b.technician && (
+                  {!amTech(b) && b.technician && (
                     <>
                       <p><span className="font-medium">Technician:</span> {b.technician.name}</p>
                       <p><span className="font-medium">Phone:</span> {b.technician.phone}</p>
                     </>
                   )}
-                  {isTech && b.customer && (
+                  {amTech(b) && b.customer && (
                     <>
                       <p><span className="font-medium">Client:</span> {b.customer.name}</p>
                       <p><span className="font-medium">Phone:</span> {b.customer.phone}</p>
@@ -249,7 +260,7 @@ export default function MyBookings() {
                 <div className="flex flex-wrap gap-2">
 
                   {/* TECHNICIAN — pending: set price */}
-                  {b.status === "pending" && isTech && (
+                  {b.status === "pending" && amTech(b) && (
                     <SetPriceForm
                       bookingId={b.id}
                       token={token!}
@@ -260,7 +271,7 @@ export default function MyBookings() {
                   )}
 
                   {/* CLIENT — price set: accept or decline */}
-                  {b.status === "price_set" && !isTech && (
+                  {b.status === "price_set" && !amTech(b) && (
                     <div className="w-full space-y-2">
                       <div className="bg-yellow-50 border border-yellow-200 rounded-lg px-4 py-3 text-sm">
                         <p className="font-semibold text-yellow-800 mb-1">
@@ -318,7 +329,7 @@ if (res.ok) {
                   )}
 
                   {/* ✅ CLIENT — confirmed: payment instructions */}
-                  {b.status === "confirmed" && !isTech && (
+                  {b.status === "confirmed" && !amTech(b) && (
                     <div className="w-full bg-green-50 border border-green-200 rounded-lg px-4 py-3 text-sm">
                       <p className="font-semibold text-green-800 mb-1">✅ Job Confirmed!</p>
                       <p className="text-gray-600">
@@ -335,7 +346,7 @@ if (res.ok) {
                   )}
 
                   {/* TECHNICIAN — confirmed: mark in progress */}
-                  {b.status === "confirmed" && isTech && (
+                  {b.status === "confirmed" && amTech(b) && (
                     <button
                       onClick={() => updateStatus(b.id, "in_progress")}
                       className="bg-purple-500 text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-purple-600 transition"
@@ -345,7 +356,7 @@ if (res.ok) {
                   )}
 
                   {/* TECHNICIAN — in progress: mark completed */}
-                  {b.status === "in_progress" && isTech && (
+                  {b.status === "in_progress" && amTech(b) && (
                     <button
                       onClick={() => updateStatus(b.id, "completed")}
                       className="bg-blue-500 text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-blue-600 transition"
