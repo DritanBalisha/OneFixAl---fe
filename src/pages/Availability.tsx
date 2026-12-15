@@ -94,7 +94,6 @@ export default function Availability() {
     };
 
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
   // ── editing helpers ─────────────────────────────────────────────
