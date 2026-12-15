@@ -95,7 +95,7 @@ export default function HomePage({ user }: HomePageProps) {
     }
   };
 
-  // active bookings shown on dashboard (not completed / cancelled)
+  
   const activeBookings = bookings.filter(b => !["completed", "cancelled"].includes(b.status));
   const pastBookings   = bookings.filter(b =>  ["completed", "cancelled"].includes(b.status));
 
