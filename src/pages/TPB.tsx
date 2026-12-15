@@ -93,7 +93,6 @@ export default function TechnicianProfile() {
 
     loadTech();
     loadSlots();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, navigate]);
 
   const createBooking = async () => {
