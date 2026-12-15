@@ -33,8 +33,7 @@ export default function MyBookings() {
   const token      = localStorage.getItem("token");
   const isLoggedIn = !!token;
   const myId       = Number(user.id);
-  // A person can be the customer on one booking and the technician on another,
-  // so the side is decided per booking, not from the account role.
+
   const amTech     = (b: Booking) => Number(b.technician_id) === myId;
 
   const handleLogout = () => {
